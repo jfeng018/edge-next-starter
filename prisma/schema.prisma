@@ -23,19 +23,20 @@ model User {
   posts         Post[]
   accounts      Account[] // OAuth account associations
   sessions      Session[] // Session management
-  customer      Customer? // Stripe customer association
+  customer      Customer?   // Stripe customer association
+  auditLogs     AuditLog[]  // Audit trail
 
   @@index([email])
   @@index([createdAt])
   @@map("users")
 }
 
-// OAuth account table (supports Google, GitHub, etc.)
+// OAuth/credential account table (supports Google, GitHub, credentials, etc.)
 model Account {
   id                Int     @id @default(autoincrement())
   userId            Int     @map("user_id")
-  type              String  // oauth, email, etc.
-  provider          String  // google, github, etc.
+  type              String  // oauth, credential, etc.
+  provider          String  // google, github, credential, etc.
   providerAccountId String  @map("provider_account_id")
   refreshToken      String? @map("refresh_token")
   accessToken       String? @map("access_token")
@@ -44,34 +45,48 @@ model Account {
   scope             String?
   idToken           String? @map("id_token")
   sessionState      String? @map("session_state")
+  password          String? // better-auth: credential account password hash
+  createdAt         Int?    @default(dbgenerated("(strftime('%s', 'now'))")) @map("created_at")
+  updatedAt         Int?    @default(dbgenerated("(strftime('%s', 'now'))")) @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
   @@index([userId])
+  @@index([provider])
   @@map("accounts")
 }
 
 // Session table (session management)
 model Session {
-  id           Int    @id @default(autoincrement())
-  sessionToken String @unique @map("session_token")
-  userId       Int    @map("user_id")
-  expires      Int    // Expiration timestamp
+  id           Int     @id @default(autoincrement())
+  sessionToken String  @unique @map("session_token")
+  userId       Int     @map("user_id")
+  expires      Int     // Expiration timestamp
+  ipAddress    String? @map("ip_address")
+  userAgent    String? @map("user_agent")
+  createdAt    Int?    @default(dbgenerated("(strftime('%s', 'now'))")) @map("created_at")
+  updatedAt    Int?    @default(dbgenerated("(strftime('%s', 'now'))")) @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expires], map: "idx_sessions_expires")
+  @@index([createdAt], map: "idx_sessions_created_at")
   @@map("sessions")
 }
 
 // Email verification token table
 model VerificationToken {
+  id         Int      @id @default(autoincrement())
   identifier String
   token      String   @unique
   expires    Int      // Expiration timestamp
+  createdAt  Int?     @default(dbgenerated("(strftime('%s', 'now'))")) @map("created_at")
+  updatedAt  Int?     @default(dbgenerated("(strftime('%s', 'now'))")) @map("updated_at")
 
   @@unique([identifier, token])
+  @@index([expires], map: "idx_verification_tokens_expires")
   @@map("verification_tokens")
 }
 
@@ -88,6 +103,8 @@ model Post {
   @@index([userId])
   @@index([published])
   @@index([createdAt])
+  @@index([userId, published], map: "idx_posts_user_published")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_posts_user_created")
   @@map("posts")
 }
 
@@ -133,6 +150,8 @@ model Payment {
   @@index([stripeCheckoutSessionId])
   @@index([status])
   @@index([createdAt])
+  @@index([customerId, status], map: "idx_payments_customer_status")
+  @@index([customerId, createdAt(sort: Desc)], map: "idx_payments_customer_created")
   @@map("payments")
 }
 
@@ -162,6 +181,7 @@ model Subscription {
   @@index([stripePriceId])
   @@index([status])
   @@index([currentPeriodEnd])
+  @@index([customerId, status], map: "idx_subscriptions_customer_status")
   @@map("subscriptions")
 }
 
@@ -190,7 +210,30 @@ model Invoice {
   @@index([stripeInvoiceId])
   @@index([status])
   @@index([createdAt])
+  @@index([customerId, status], map: "idx_invoices_customer_status")
   @@map("invoices")
+}
+
+// Audit logs table - for tracking user and system actions
+model AuditLog {
+  id           Int     @id @default(autoincrement())
+  userId       Int?    @map("user_id")
+  action       String
+  resourceType String  @map("resource_type")
+  resourceId   String? @map("resource_id")
+  details      String? // JSON string with additional context
+  ipAddress    String? @map("ip_address")
+  userAgent    String? @map("user_agent")
+  createdAt    Int     @default(dbgenerated("(strftime('%s', 'now'))")) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([resourceType])
+  @@index([createdAt])
+  @@index([userId, action], map: "idx_audit_logs_user_action")
+  @@map("audit_logs")
 }
 
 // Stripe webhook events table - for idempotency

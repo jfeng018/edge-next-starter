@@ -29,6 +29,7 @@ yarn-error.log*
 .env*.local
 .env
 .dev.vars
+.pnpm-store
 
 # Vercel
 .vercel
@@ -52,7 +53,17 @@ worker-configuration.d.ts
 *~
 .tmp-migration.sql
 
+# AI agents / tools
+.agent/
+.agents/
+.trae/
 .claude
 CLAUDE.md
 AGENTS.md
 .spec-workflow
+skills-lock.json
+.playwright-mcp
+
+# Prisma local dev database
+prisma/dev.db
+prisma/dev.db-journal
